@@ -32,6 +32,9 @@ def _serialize(doc) -> dict:
         "model": x.get("model", ""),
         "not_found": bool(x.get("not_found")),
         "error": x.get("error"),
+        "route": x.get("route", ""),
+        "docs_used": x.get("docs_used", []),
+        "route_reason": x.get("route_reason", ""),
     }
 
 
@@ -70,12 +73,15 @@ def conversation_exchanges(cid: str, limit: int = 200) -> list[dict]:
     return sorted((_serialize(d) for d in docs), key=lambda e: e["created_at"] or "")
 
 
-def history_for_llm(cid: str, max_exchanges: int = 5) -> list[dict]:
+def conversation_context(cid: str, max_exchanges: int = 5) -> tuple[list[dict], list[str]]:
+    """(last exchanges as LLM messages, document files used by the previous answer)."""
+    exchanges = conversation_exchanges(cid)
     messages = []
-    for e in conversation_exchanges(cid)[-max_exchanges:]:
+    for e in exchanges[-max_exchanges:]:
         if e["answer"]:
             messages += [{"role": "user", "content": e["question"]}, {"role": "assistant", "content": e["answer"]}]
-    return messages
+    prev_files = [d.get("file") for d in (exchanges[-1]["docs_used"] if exchanges else []) if d.get("file")]
+    return messages, prev_files
 
 
 def list_conversations(user_id: str, limit: int = 200) -> list[dict]:
@@ -97,8 +103,10 @@ def recent(limit: int = 1000) -> list[dict]:
     return [_serialize(d) for d in docs]
 
 
-def log_exchange(*, conversation_id: str, user: dict, question: str, answer: str, model: str, error: str | None):
-    """Never raises: a logging failure must not break the chat."""
+def log_exchange(*, conversation_id: str, user: dict, question: str, answer: str, model: str, error: str | None,
+                 route: str = "", docs_used: list[dict] | None = None, route_reason: str = ""):
+    """Never raises: a logging failure must not break the chat.
+    docs_used = [{"file", "title"}] for routed answers; empty in "full" mode (every document was sent)."""
     try:
         from google.cloud import firestore
 
@@ -108,6 +116,7 @@ def log_exchange(*, conversation_id: str, user: dict, question: str, answer: str
             "user_id": user["id"], "user_name": user["name"], "user_email": user["email"],
             "question": question, "answer": answer, "model": model,
             "not_found": NOT_FOUND_MARKER in answer, "error": error,
+            "route": route, "docs_used": docs_used or [], "route_reason": route_reason,
         })
         db.col("conversations").document(conversation_id).update(
             {"updated_at": now, "count": firestore.Increment(1)}

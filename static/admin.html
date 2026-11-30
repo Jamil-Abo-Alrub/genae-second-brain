@@ -35,6 +35,7 @@
   .item { padding: 14px 16px; margin-bottom: 10px; }
   .meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
   .q { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .docs-used { font-size: 13px; color: var(--muted); margin-top: 4px; }
   details { margin-top: 8px; } summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   .answer { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
   .empty { text-align: center; color: var(--muted); padding: 40px 0; }
@@ -279,6 +280,17 @@ function renderKpis(items) {
     .forEach(([v, l]) => box.append(el('div', { class: 'card kpi' }, el('b', {}, v), el('span', {}, l))));
 }
 
+// Which documents the answer was built from (router), or "whole base" (full mode).
+function docsLine(e) {
+  if (!e.route) return null;  // exchanges logged before the router existed
+  let label;
+  if (e.route === 'full') label = 'Base complète envoyée';
+  else if (!e.docs_used.length) label = 'Aucun document sélectionné';
+  else label = e.docs_used.map(d => d.title.replace(/\.(docx|pdf|md|txt)$/i, '')).join(' · ');
+  const prefix = e.route === 'fallback' ? '🔎 Mots-clés (routeur indisponible) : ' : e.route === 'router' ? '📄 ' : '';
+  return el('div', { class: 'docs-used', title: e.route_reason || '' }, prefix + label);
+}
+
 function renderHistory() {
   const items = filtered();
   renderKpis(items);
@@ -294,7 +306,7 @@ function renderHistory() {
         e.not_found ? el('span', { class: 'badge warn' }, 'Non trouvée') : null,
         e.error ? el('span', { class: 'badge danger' }, 'Erreur') : null,
         e.conversation_id && e.user_id ? ['·', el('a', { href: `/?c=${encodeURIComponent(e.conversation_id)}`, target: '_blank' }, 'Ouvrir la conversation ↗')] : null),
-      el('div', { class: 'q' }, e.question), det));
+      el('div', { class: 'q' }, e.question), docsLine(e), det));
   }
   $('moreBtn').hidden = items.length <= shown;
   $('moreBtn').textContent = `Afficher plus (${items.length - shown} restantes)`;

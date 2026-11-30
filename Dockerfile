@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py auth.py brain.py chatlog.py db.py manage.py sync_drive.py ./
+COPY app.py auth.py brain.py catalog.py chatlog.py db.py llm.py manage.py sync_drive.py ./
 COPY static ./static
 
 EXPOSE 8080

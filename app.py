@@ -34,6 +34,8 @@ def run_sync() -> dict:
         raise RuntimeError("Une synchronisation est déjà en cours")
     try:
         result = sync()
+        import catalog
+        result["catalog"] = len(catalog.refresh())  # summaries for the router (cached, never raises)
         sync_status.update(last_sync=datetime.now().strftime("%d/%m %H:%M"), last_result=result, last_error=None)
         return result
     except Exception as e:
@@ -227,7 +229,8 @@ def get_stats(request: Request):
     s = brain.stats()
     out = {"documents": s["documents"], "model": s["model"], "last_sync": sync_status["last_sync"]}
     if _user(request)["role"] == "admin":
-        out |= {"approx_tokens": s["approx_tokens"], "sync_error": sync_status["last_error"], "manifest": s["manifest"]}
+        out |= {"approx_tokens": s["approx_tokens"], "sync_error": sync_status["last_error"], "manifest": s["manifest"],
+                "mode": s["mode"], "router_threshold_tokens": s["router_threshold_tokens"]}
     return out
 
 
@@ -271,12 +274,15 @@ def chat(body: ChatIn, request: Request):
         raise HTTPException(403, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
-    history = chatlog.history_for_llm(cid)
+    history, prev_files = chatlog.conversation_context(cid)
+    selection = brain.select_documents(question, history, prev_files)
+    messages = brain.build_messages(question, history, selection)
+    docs_used = brain.describe(selection["files"]) if selection["mode"] != "full" else []
 
     def gen():
         parts, error = [], None
         try:
-            for chunk in brain.ask_stream(question, history):
+            for chunk in brain.stream_answer(messages):
                 parts.append(chunk)
                 yield chunk
         except Exception as e:
@@ -285,7 +291,8 @@ def chat(body: ChatIn, request: Request):
             yield "\n\n⚠️ Le service de réponse est momentanément indisponible. Réessayez dans un instant."
         finally:
             chatlog.log_exchange(conversation_id=cid, user=user, question=question,
-                                 answer="".join(parts), model=brain.MODEL, error=error)
+                                 answer="".join(parts), model=brain.MODEL, error=error,
+                                 route=selection["mode"], docs_used=docs_used, route_reason=selection["reason"])
 
     return StreamingResponse(gen(), media_type="text/plain; charset=utf-8", headers={"X-Conversation-Id": cid})
 

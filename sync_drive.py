@@ -173,3 +173,5 @@ if __name__ == "__main__":
     print(f"Synced {result['synced']} documents.")
     for s in result["skipped"]:
         print("  skipped:", s)
+    import catalog
+    print(f"Catalog: {len(catalog.refresh())} documents summarized.")
