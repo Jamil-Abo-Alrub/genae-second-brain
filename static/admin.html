@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administration · Second cerveau Genae</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script src="/static/common.js"></script>
+<style>
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  .tab { border: 0; background: none; font: inherit; font-weight: 600; color: var(--muted); padding: 10px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .toolbar h2 { font-size: 18px; margin: 0; flex: 1; }
+  .toolbar input[type=search] { flex: 1; min-width: 200px; }
+  .toolbar select, .toolbar input { width: auto; font-size: 14px; padding: 8px 10px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .kpi { padding: 12px 14px; }
+  .kpi b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .kpi span { color: var(--muted); font-size: 13px; }
+  .table-wrap { overflow-x: auto; }
+  table.users { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.users th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  table.users td { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  table.users tr:last-child td { border-bottom: 0; }
+  table.users tr.inactive td:not(:last-child) { opacity: .55; }
+  .who { display: flex; align-items: center; gap: 10px; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+  .who b { display: block; } .who small { color: var(--muted); }
+  .actions { display: flex; gap: 2px; justify-content: flex-end; }
+  table.users td:last-child { white-space: nowrap; }
+  .item { padding: 14px 16px; margin-bottom: 10px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+  .q { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+  details { margin-top: 8px; } summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .answer { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  .more { display: flex; justify-content: center; margin-top: 12px; }
+</style>
+</head>
+<body>
+<header class="page-header">
+  <span class="brand-mark">🧠</span>
+  <h1>Administration</h1>
+  <a class="btn sm" href="/">← Retour au chat</a>
+  <button class="btn sm ghost" onclick="logout()">Déconnexion</button>
+</header>
+
+<main class="page">
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-utilisateurs" data-tab="utilisateurs">Utilisateurs</button>
+    <button class="tab" role="tab" id="tab-historique" data-tab="historique">Historique des questions</button>
+  </div>
+
+  <!-- USERS -->
+  <section id="panel-utilisateurs" role="tabpanel">
+    <div class="toolbar">
+      <h2>Utilisateurs <span class="muted" id="userCount" style="font-weight:500;font-size:15px"></span></h2>
+      <button class="btn primary" id="addUserBtn">＋ Ajouter un utilisateur</button>
+    </div>
+    <div class="card table-wrap">
+      <table class="users">
+        <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Statut</th><th>Dernière connexion</th><th></th></tr></thead>
+        <tbody id="usersBody"><tr><td colspan="5" class="empty">Chargement…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="panel-historique" role="tabpanel" hidden>
+    <div class="kpis" id="kpis"></div>
+    <div class="toolbar">
+      <select id="fUser" aria-label="Filtrer par utilisateur"><option value="">Tous les utilisateurs</option></select>
+      <select id="fStatus" aria-label="Filtrer par statut">
+        <option value="all">Toutes les réponses</option>
+        <option value="nf">Non trouvées seulement</option>
+        <option value="err">Erreurs seulement</option>
+      </select>
+      <select id="fPeriod" aria-label="Période">
+        <option value="0">Toute la période</option>
+        <option value="1">Aujourd'hui</option>
+        <option value="7">7 derniers jours</option>
+        <option value="30">30 derniers jours</option>
+      </select>
+      <input type="search" id="fText" placeholder="Rechercher dans les questions et réponses…">
+    </div>
+    <div id="historyList"><div class="empty">Chargement…</div></div>
+    <div class="more"><button class="btn" id="moreBtn" hidden>Afficher plus</button></div>
+  </section>
+</main>
+
+<!-- Create / edit user -->
+<dialog id="userDialog">
+  <form id="userForm" method="dialog" novalidate>
+    <h2 id="userDialogTitle">Ajouter un utilisateur</h2>
+    <div id="userError" class="alert error" hidden></div>
+    <div class="field"><label for="uName">Nom complet</label><input id="uName" required maxlength="80" autocomplete="off"></div>
+    <div class="field"><label for="uEmail">Email</label><input id="uEmail" type="email" required autocomplete="off"></div>
+    <div class="field">
+      <label for="uRole">Rôle</label>
+      <select id="uRole">
+        <option value="member">Utilisateur — pose des questions, voit ses conversations</option>
+        <option value="admin">Administrateur — gère les comptes, voit tout l'historique</option>
+      </select>
+    </div>
+    <p class="muted" id="userDialogHelp" style="font-size:13px;margin:0 0 14px">Un mot de passe temporaire sera généré. La personne devra le changer à sa première connexion.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="userCancel">Annuler</button>
+      <button type="submit" class="btn primary" id="userSubmit">Créer le compte</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Show a temporary password once -->
+<dialog id="pwDialog">
+  <div class="dialog-body">
+    <h2 id="pwTitle">Compte créé</h2>
+    <p style="margin:0 0 12px" id="pwIntro"></p>
+    <div class="secret" id="pwValue"></div>
+    <p class="muted" style="font-size:13px">Transmettez-le de façon privée (en main propre, SMS…). Il ne sera plus affiché ensuite. La personne choisira son propre mot de passe à la première connexion.</p>
+    <div class="dialog-actions">
+      <button class="btn" id="pwCopy">Copier le message</button>
+      <button class="btn primary" id="pwClose">J'ai noté</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+let me = null, users = [], exchanges = [], editing = null, shown = 50;
+
+// ---------- tabs ----------
+function selectTab(name) {
+  if (!['utilisateurs', 'historique'].includes(name)) name = 'utilisateurs';
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+  $('panel-utilisateurs').hidden = name !== 'utilisateurs';
+  $('panel-historique').hidden = name !== 'historique';
+  history.replaceState(null, '', '#' + name);
+  if (name === 'historique' && !exchanges.loaded) loadHistory();
+}
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => selectTab(t.dataset.tab));
+
+// ---------- users ----------
+async function loadUsers() {
+  users = await apiJson('/api/admin/users');
+  renderUsers(); fillUserFilter();
+}
+
+function renderUsers() {
+  const body = $('usersBody'); body.innerHTML = '';
+  const active = users.filter(u => u.active).length;
+  $('userCount').textContent = `· ${active} actif${active > 1 ? 's' : ''}`;
+  for (const u of users) {
+    const isMe = u.id === me.id;
+    const status = !u.active ? el('span', { class: 'badge danger' }, 'Désactivé')
+      : u.must_change_password ? el('span', { class: 'badge warn', title: "N'a pas encore choisi son mot de passe" }, 'Invitation en attente')
+      : el('span', { class: 'badge' }, 'Actif');
+    body.append(el('tr', { class: u.active ? '' : 'inactive' },
+      el('td', {}, el('div', { class: 'who' }, el('div', { class: 'avatar' }, initials(u.name)),
+        el('div', {}, el('b', {}, u.name, isMe ? ' (vous)' : ''), el('small', {}, u.email)))),
+      el('td', {}, el('span', { class: 'badge' + (u.role === 'admin' ? ' admin' : '') }, ROLE_LABELS[u.role] || u.role)),
+      el('td', {}, status),
+      el('td', { class: 'muted' }, u.last_login_at ? fmtDateTime(u.last_login_at) : 'Jamais'),
+      el('td', {}, el('div', { class: 'actions' },
+        el('button', { class: 'btn sm ghost', onclick: () => showUserHistory(u.id) }, 'Historique'),
+        el('button', { class: 'btn sm ghost', onclick: () => openUserDialog(u) }, 'Modifier'),
+        el('button', { class: 'btn sm ghost', onclick: () => resetPassword(u) }, 'Nouveau mot de passe'),
+        isMe ? null : el('button', { class: 'btn sm ghost' + (u.active ? ' danger' : ''), onclick: () => toggleActive(u) }, u.active ? 'Désactiver' : 'Réactiver'),
+      )),
+    ));
+  }
+}
+
+function openUserDialog(u = null) {
+  editing = u;
+  $('userDialogTitle').textContent = u ? `Modifier ${u.name}` : 'Ajouter un utilisateur';
+  $('userSubmit').textContent = u ? 'Enregistrer' : 'Créer le compte';
+  $('userDialogHelp').hidden = !!u;
+  $('uName').value = u ? u.name : ''; $('uEmail').value = u ? u.email : ''; $('uRole').value = u ? u.role : 'member';
+  $('uRole').disabled = !!(u && u.id === me.id);
+  $('userError').hidden = true;
+  $('userDialog').showModal(); $('uName').focus();
+}
+$('addUserBtn').onclick = () => openUserDialog();
+$('userCancel').onclick = () => $('userDialog').close();
+
+$('userForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const body = { name: $('uName').value.trim(), email: $('uEmail').value.trim(), role: $('uRole').value };
+  if (!body.name || !body.email) { $('userError').textContent = 'Nom et email sont obligatoires.'; $('userError').hidden = false; return; }
+  $('userSubmit').disabled = true;
+  try {
+    if (editing) {
+      if (editing.id === me.id) delete body.role;
+      await apiJson(`/api/admin/users/${editing.id}`, { method: 'PATCH', body });
+      $('userDialog').close(); toast('Modifications enregistrées');
+    } else {
+      const r = await apiJson('/api/admin/users', { method: 'POST', body });
+      $('userDialog').close();
+      showPassword('Compte créé', r.user, r.temporary_password);
+    }
+    await loadUsers();
+  } catch (err) { $('userError').textContent = err.message; $('userError').hidden = false; }
+  $('userSubmit').disabled = false;
+};
+
+async function toggleActive(u) {
+  const verb = u.active ? 'Désactiver' : 'Réactiver';
+  if (u.active && !confirm(`Désactiver le compte de ${u.name} ?\nLa personne sera déconnectée et ne pourra plus se connecter. Son historique est conservé.`)) return;
+  try { await apiJson(`/api/admin/users/${u.id}`, { method: 'PATCH', body: { active: !u.active } }); toast(`${verb} : ${u.name}`); await loadUsers(); }
+  catch (err) { toast(err.message, 5000); }
+}
+
+async function resetPassword(u) {
+  if (!confirm(`Générer un nouveau mot de passe temporaire pour ${u.name} ?\nSes sessions en cours seront fermées.`)) return;
+  try { const r = await apiJson(`/api/admin/users/${u.id}/reset-password`, { method: 'POST' }); showPassword('Mot de passe réinitialisé', u, r.temporary_password); await loadUsers(); }
+  catch (err) { toast(err.message, 5000); }
+}
+
+function showPassword(title, u, pw) {
+  $('pwTitle').textContent = title;
+  $('pwIntro').textContent = `Mot de passe temporaire de ${u.name} (${u.email}) :`;
+  $('pwValue').textContent = pw;
+  $('pwCopy').onclick = async () => {
+    const msg = `Bonjour ${u.name.split(' ')[0]},\nVoici ton accès au Second cerveau Genae :\n${location.origin}\nIdentifiant : ${u.email}\nMot de passe temporaire : ${pw}\nTu choisiras ton propre mot de passe à la première connexion.`;
+    try { await navigator.clipboard.writeText(msg); toast('Message copié'); } catch { toast('Copie impossible — sélectionnez le mot de passe'); }
+  };
+  $('pwDialog').showModal();
+}
+$('pwClose').onclick = () => $('pwDialog').close();
+
+// ---------- history ----------
+function userKey(e) { return e.user_id ? 'id:' + e.user_id : 'name:' + (e.user_name || 'anonyme'); }
+
+function fillUserFilter() {
+  const sel = $('fUser'), current = sel.value;
+  sel.innerHTML = ''; sel.append(el('option', { value: '' }, 'Tous les utilisateurs'));
+  for (const u of users) sel.append(el('option', { value: 'id:' + u.id }, u.name + (u.active ? '' : ' (désactivé)')));
+  const legacy = [...new Set(exchanges.filter(e => !e.user_id).map(e => e.user_name || 'anonyme'))];
+  if (legacy.length) {
+    const g = el('optgroup', { label: 'Avant les comptes' });
+    legacy.forEach(n => g.append(el('option', { value: 'name:' + n }, n)));
+    sel.append(g);
+  }
+  sel.value = current;
+}
+
+async function loadHistory() {
+  try {
+    exchanges = await apiJson('/api/admin/history?limit=2000');
+    exchanges.loaded = true;
+    fillUserFilter(); renderHistory();
+  } catch (err) { $('historyList').innerHTML = ''; $('historyList').append(el('div', { class: 'empty' }, err.message)); }
+}
+
+function showUserHistory(uid) {
+  $('fUser').value = 'id:' + uid; shown = 50; selectTab('historique');
+  if (exchanges.loaded) renderHistory();
+}
+
+function filtered() {
+  const who = $('fUser').value, status = $('fStatus').value, days = +$('fPeriod').value, text = $('fText').value.trim().toLowerCase();
+  const since = days ? (days === 1 ? new Date(new Date().toDateString()).getTime() : Date.now() - days * 86400000) : 0;
+  return exchanges.filter(e =>
+    (!who || userKey(e) === who) &&
+    (status === 'all' || (status === 'nf' && e.not_found) || (status === 'err' && e.error)) &&
+    (!since || new Date(e.created_at).getTime() >= since) &&
+    (!text || (e.question + ' ' + e.answer).toLowerCase().includes(text)));
+}
+
+function renderKpis(items) {
+  const nf = items.filter(e => e.not_found).length, pct = items.length ? Math.round(100 * nf / items.length) : 0;
+  const box = $('kpis'); box.innerHTML = '';
+  [[items.length, 'questions'], [`${nf} · ${pct} %`, 'sans réponse dans les documents'],
+   [new Set(items.map(e => e.conversation_id)).size, 'conversations'], [new Set(items.map(userKey)).size, 'utilisateurs']]
+    .forEach(([v, l]) => box.append(el('div', { class: 'card kpi' }, el('b', {}, v), el('span', {}, l))));
+}
+
+function renderHistory() {
+  const items = filtered();
+  renderKpis(items);
+  const list = $('historyList'); list.innerHTML = '';
+  if (!items.length) { list.append(el('div', { class: 'empty' }, 'Aucune question ne correspond à ces filtres.')); $('moreBtn').hidden = true; return; }
+  for (const e of items.slice(0, shown)) {
+    const det = el('details', {}, el('summary', {}, 'Voir la réponse'));
+    const ans = el('div', { class: 'answer md' }); ans.innerHTML = renderMarkdown(e.answer || (e.error ? `⚠️ ${e.error}` : '—'));
+    det.append(ans);
+    list.append(el('div', { class: 'card item' },
+      el('div', { class: 'meta' },
+        el('span', {}, fmtDateTime(e.created_at)), '·', el('b', {}, e.user_name || 'anonyme'),
+        e.not_found ? el('span', { class: 'badge warn' }, 'Non trouvée') : null,
+        e.error ? el('span', { class: 'badge danger' }, 'Erreur') : null,
+        e.conversation_id && e.user_id ? ['·', el('a', { href: `/?c=${encodeURIComponent(e.conversation_id)}`, target: '_blank' }, 'Ouvrir la conversation ↗')] : null),
+      el('div', { class: 'q' }, e.question), det));
+  }
+  $('moreBtn').hidden = items.length <= shown;
+  $('moreBtn').textContent = `Afficher plus (${items.length - shown} restantes)`;
+}
+
+$('moreBtn').onclick = () => { shown += 50; renderHistory(); };
+['fUser', 'fStatus', 'fPeriod'].forEach(id => $(id).onchange = () => { shown = 50; renderHistory(); });
+$('fText').oninput = () => { shown = 50; renderHistory(); };
+
+// ---------- init ----------
+(async () => {
+  me = await apiJson('/api/me');
+  await loadUsers();
+  selectTab(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>

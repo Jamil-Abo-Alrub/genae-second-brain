@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mon compte · Second cerveau Genae</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>">
+<script src="/static/common.js"></script>
+<style>
+  .page { max-width: 560px; }
+  .card { padding: 22px; margin-bottom: 18px; }
+  .card h2 { font-size: 16px; margin: 0 0 14px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; font-size: 14px; }
+  dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header class="page-header">
+  <span class="brand-mark">🧠</span>
+  <h1>Mon compte</h1>
+  <a class="btn sm" href="/" id="backLink">← Retour au chat</a>
+  <button class="btn sm ghost" onclick="logout()">Déconnexion</button>
+</header>
+<main class="page">
+  <div id="forced" class="alert info" hidden>
+    <b>Bienvenue !</b> Pour sécuriser votre compte, choisissez votre propre mot de passe avant de continuer.
+  </div>
+  <section class="card">
+    <h2>Informations</h2>
+    <dl>
+      <dt>Nom</dt><dd id="name">—</dd>
+      <dt>Email</dt><dd id="email">—</dd>
+      <dt>Rôle</dt><dd id="role">—</dd>
+    </dl>
+    <p class="muted" style="font-size:13px;margin:14px 0 0">Pour modifier ces informations, contactez un administrateur.</p>
+  </section>
+  <section class="card">
+    <h2>Changer de mot de passe</h2>
+    <div id="msg" role="alert" hidden></div>
+    <form id="form" novalidate>
+      <div class="field">
+        <label for="current">Mot de passe actuel <span class="muted" id="tempHint" hidden>(le mot de passe temporaire reçu)</span></label>
+        <input id="current" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="field">
+        <label for="new">Nouveau mot de passe</label>
+        <input id="new" type="password" autocomplete="new-password" minlength="10" required>
+        <span class="help">Au moins 10 caractères. Une phrase facile à retenir fonctionne très bien.</span>
+      </div>
+      <div class="field">
+        <label for="confirm">Confirmer le nouveau mot de passe</label>
+        <input id="confirm" type="password" autocomplete="new-password" required>
+      </div>
+      <button class="btn primary" id="submit" type="submit">Enregistrer le mot de passe</button>
+    </form>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let me = null;
+function showMsg(kind, text) { $('msg').className = `alert ${kind}`; $('msg').textContent = text; $('msg').hidden = false; }
+
+(async () => {
+  me = await apiJson('/api/me');
+  $('name').textContent = me.name; $('email').textContent = me.email; $('role').textContent = ROLE_LABELS[me.role] || me.role;
+  if (me.must_change_password) { $('forced').hidden = false; $('tempHint').hidden = false; $('backLink').hidden = true; }
+})();
+
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const current = $('current').value, next = $('new').value, confirm = $('confirm').value;
+  if (next.length < 10) return showMsg('error', 'Le nouveau mot de passe doit contenir au moins 10 caractères.');
+  if (next !== confirm) return showMsg('error', 'Les deux mots de passe ne correspondent pas.');
+  $('submit').disabled = true;
+  try {
+    await apiJson('/api/me/password', { method: 'POST', body: { current_password: current, new_password: next } });
+    $('form').reset();
+    if (me && me.must_change_password) { showMsg('ok', 'Mot de passe enregistré. Redirection…'); setTimeout(() => location.href = '/', 900); }
+    else showMsg('ok', 'Mot de passe modifié.');
+  } catch (err) { showMsg('error', err.message); }
+  $('submit').disabled = false;
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# Files NOT uploaded to Cloud Build (gcloud builds submit)
+.gcloudignore
+.venv/
+__pycache__/
+*.pyc
+knowledge/
+.env
+.env.*
+service_account.json
+.git/
+.gitignore

@@ -1,0 +1,21 @@
+# Secrets — never commit (production values live in Google Secret Manager)
+.env
+.env.*
+!.env.example
+service_account.json
+*.pem
+
+# Internal documents synced from Google Drive (rebuilt by sync_drive.py)
+knowledge/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
